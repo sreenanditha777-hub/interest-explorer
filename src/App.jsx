@@ -13,10 +13,6 @@ const ADMIN_USER = "admin";
 const ADMIN_PASS = "SHCPsych2025";
 
 // ─── GLOBAL CSS ──────────────────────────────────────────────────────────────
-// KEY FIX: #print-root is rendered via a React Portal directly into document.body,
-// so it is a SIBLING of #app-root, not a child. Therefore hiding #app-root with
-// display:none does NOT cascade to hide #print-root. The portal-based approach
-// is the only reliable way to achieve this in a React single-page app.
 const GSTYLE = `
 @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Source+Sans+3:wght@300;400;500;600;700&display=swap');
 *{box-sizing:border-box;margin:0;padding:0}
@@ -119,9 +115,9 @@ const KL = [
   ["Installing computer software","Fish and wildlife management"],
   ["Managing a computer database","Forester"],
   ["Networking computer systems","Landscape designer"],
-  ["Providing technical support","Nature study"],
-  ["Setting up a new computer","Planting grasses in a park reserve"],
-  ["Using computer-aided design software","Raising flowers and vegetables"],
+  ["Providing technical support","Setting up a new computer"],
+  ["Using computer-aided design software","Planting grasses in a park reserve"],
+  ["Raising flowers and vegetables","Nature study"],
 ];
 const MN = [
   ["Architectural drafting","Examining a crime scene"],
@@ -581,13 +577,17 @@ function ColPairPanel({ sec, resp, toggle }) {
 }
 
 // ─── RESULTS ──────────────────────────────────────────────────────────────────
-function Results({ user, col, dom }) {
+function Results({ user, col, dom, isAdmin }) {
   const [tab, setTab]       = useState(0);
   const [learn, setLearn]   = useState({});
   const t3    = topThree(dom);
   const hCode = hollandCodeFor(dom);
   const t3c   = topCols(col);
-  const tabs  = ["📊 Your Interests Chart","🎯 Interest Profiles","🗺️ Career Choices & Next Steps"];
+  
+  // Show section 3 only if viewed by the Admin
+  const tabs = isAdmin 
+    ? ["📊 Your Interests Chart", "🎯 Interest Profiles", "🗺️ Career Choices & Next Steps"]
+    : ["📊 Your Interests Chart", "🎯 Interest Profiles"];
 
   return (
     <div>
@@ -660,17 +660,14 @@ function Results({ user, col, dom }) {
       <div style={{ maxWidth:1100, margin:"0 auto", padding:"32px 20px 64px" }}>
         {tab===0 && <ChartTab col={col} dom={dom} t3={t3} />}
         {tab===1 && <ProfilesTab col={col} t3c={t3c} learn={learn} setLearn={setLearn} />}
-        {tab===2 && <CareerPlanTab col={col} dom={dom} t3={t3} learn={learn} user={user} />}
+        {tab===2 && isAdmin && <CareerPlanTab col={col} dom={dom} t3={t3} learn={learn} user={user} readOnly={true} />}
       </div>
 
       {/*
         THE PRINT REPORT IS RENDERED VIA A REACT PORTAL.
-        createPortal attaches #print-root directly to document.body, making it
-        a SIBLING — not a child — of #app-root. Because CSS cascading only flows
-        downward through the DOM, hiding #app-root with display:none has zero
-        effect on this sibling element. The @media print rule then reveals it.
+        We pass readOnly and isAdmin to dictate which sections get built for the printer.
       */}
-      <PrintReport user={user} col={col} dom={dom} t3={t3} hCode={hCode} learn={learn} />
+      <PrintReport user={user} col={col} dom={dom} t3={t3} hCode={hCode} learn={learn} readOnly={isAdmin} isAdmin={isAdmin} />
     </div>
   );
 }
@@ -910,7 +907,7 @@ function ColProfileCard({ col, score, learn, setLearn }) {
 }
 
 // ─── CAREER PLAN TAB ──────────────────────────────────────────────────────────
-function CareerPlanTab({ col, dom, t3, learn, user }) {
+function CareerPlanTab({ col, dom, t3, learn, user, readOnly }) {
   const yesCols   = Object.entries(learn).filter(([,v])=>v==="yes").map(([c])=>c);
   const maybeCols = Object.entries(learn).filter(([,v])=>v==="maybe").map(([c])=>c);
   const allSel    = [...yesCols,...maybeCols];
@@ -920,7 +917,7 @@ function CareerPlanTab({ col, dom, t3, learn, user }) {
     <div className="fade-up">
       <Card extraStyle={{ marginBottom:24, borderLeft:`4px solid ${P.gold}` }}>
         <SectionHead title="Career Choices & Future Actions"
-          sub="Personalised next steps based on your interest profile — pages 13–14 of the manual" accent />
+          sub="Personalised next steps based on your interest profile" accent />
         <p style={{ ...fs.body, marginBottom:16 }}>
           Your next step is <strong>active learning</strong> — gathering information about the jobs,
           subjects, and activities that match your interests.
@@ -928,8 +925,7 @@ function CareerPlanTab({ col, dom, t3, learn, user }) {
         {allSel.length===0 ? (
           <div style={{ padding:"12px 16px", background:`${P.amber}15`,
             border:`1px solid ${P.amber}40`, borderRadius:8, fontSize:13, color:P.navy }}>
-            💡 Go to <strong>"Interest Profiles"</strong> and click <strong>YES</strong> or{" "}
-            <strong>MAYBE</strong> to personalise this plan. Showing your top-scoring columns for now.
+            💡 Showing your top-scoring columns for now.
           </div>
         ) : (
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
@@ -951,9 +947,9 @@ function CareerPlanTab({ col, dom, t3, learn, user }) {
         )}
       </Card>
 
-      {planCols.map(c=><InterestPlanCard key={c} colKey={c} score={col[c]||0} />)}
-      <OccupationExplorer planCols={planCols} />
-      <SchoolResearchCard planCols={planCols} user={user} />
+      {planCols.map(c=><InterestPlanCard key={c} colKey={c} score={col[c]||0} readOnly={readOnly} />)}
+      <OccupationExplorer planCols={planCols} readOnly={readOnly} />
+      <SchoolResearchCard planCols={planCols} user={user} readOnly={readOnly} />
       <GatherInfoCard />
 
       <div style={{ padding:"14px 18px", background:`${P.navy}08`,
@@ -967,14 +963,16 @@ function CareerPlanTab({ col, dom, t3, learn, user }) {
   );
 }
 
-function InterestPlanCard({ colKey, score }) {
+function InterestPlanCard({ colKey, score, readOnly }) {
   const meta=COLS[colKey], color=TC[meta.theme];
   const SK=`sie_plan_${colKey}`;
   const [notes, setNotes] = useState(()=>{
+    if(readOnly) return {activities:"",majors:"",occupations:""};
     try{ return JSON.parse(localStorage.getItem(SK))||{activities:"",majors:"",occupations:""}; }
     catch{ return {activities:"",majors:"",occupations:""}; }
   });
   const save = n => {
+    if(readOnly) return;
     setNotes(n);
     try{ localStorage.setItem(SK,JSON.stringify(n)); }catch{}
   };
@@ -1009,7 +1007,7 @@ function InterestPlanCard({ colKey, score }) {
       <div style={{ background:P.off, border:`1px solid ${P.border}`, borderRadius:10, padding:16 }}>
         <div style={{ fontSize:12, fontWeight:600, color:P.navy, marginBottom:12 }}>
           📋 My notes for this interest area
-          <span style={{ fontSize:10, color:P.green, fontWeight:400, marginLeft:8 }}>● Auto-saved</span>
+          {!readOnly && <span style={{ fontSize:10, color:P.green, fontWeight:400, marginLeft:8 }}>● Auto-saved</span>}
         </div>
         <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
           {[
@@ -1020,8 +1018,9 @@ function InterestPlanCard({ colKey, score }) {
             <div key={key}>
               <label style={{ ...fs.label, fontSize:10, display:"block", marginBottom:4 }}>{lbl}</label>
               <input value={notes[key]} onChange={e=>save({...notes,[key]:e.target.value})}
-                placeholder="Write your thoughts here…"
-                style={{ ...INP, padding:"8px 12px", fontSize:13 }} />
+                placeholder={readOnly ? "No notes saved." : "Write your thoughts here…"}
+                disabled={readOnly}
+                style={{ ...INP, padding:"8px 12px", fontSize:13, background:readOnly?"#f4f4f4":P.white }} />
             </div>
           ))}
         </div>
@@ -1030,12 +1029,12 @@ function InterestPlanCard({ colKey, score }) {
   );
 }
 
-function OccupationExplorer({ planCols }) {
+function OccupationExplorer({ planCols, readOnly }) {
   const [sel, setSel] = useState({});
   return (
     <Card extraStyle={{ marginBottom:24 }}>
       <SectionHead title="Select Occupations to Research"
-        sub="From your interest areas — tick at least one per area (page 14 of the manual)" />
+        sub="From your interest areas — tick at least one per area" />
       <div style={{ display:"grid", gridTemplateColumns:"repeat(2,1fr)", gap:16 }}>
         {planCols.map(c=>{
           const meta=COLS[c], color=TC[meta.theme];
@@ -1049,9 +1048,9 @@ function OccupationExplorer({ planCols }) {
               {meta.occupations.map(o=>{
                 const k=`${c}:${o}`, chk=!!sel[k];
                 return (
-                  <div key={o} onClick={()=>setSel(s=>({...s,[k]:!s[k]}))}
+                  <div key={o} onClick={()=> !readOnly && setSel(s=>({...s,[k]:!s[k]}))}
                     style={{ display:"flex", alignItems:"center", gap:8, padding:"5px 8px",
-                      cursor:"pointer", borderRadius:6,
+                      cursor:readOnly?"default":"pointer", borderRadius:6,
                       background:chk?`${color}10`:"transparent", transition:"background .14s" }}>
                     <div style={{ width:14, height:14, borderRadius:3, flexShrink:0,
                       background:chk?color:P.white,
@@ -1088,12 +1087,10 @@ function OccupationExplorer({ planCols }) {
   );
 }
 
-// ─── SCHOOL RESEARCH CARD ─────────────────────────────────────────────────────
-const SCHOOL_SK = "sie_schools_v1";
-
-function SchoolResearchCard({ planCols, user }) {
+function SchoolResearchCard({ planCols, user, readOnly }) {
   const empty=()=>({school:"",programme:"",source:""});
   const [schools, setSchools] = useState(()=>{
+    if (readOnly) return [empty(),empty(),empty()];
     try{
       const s=JSON.parse(localStorage.getItem(SCHOOL_SK));
       return s&&s.length===3?s:[empty(),empty(),empty()];
@@ -1102,11 +1099,13 @@ function SchoolResearchCard({ planCols, user }) {
   const [savedMsg, setSavedMsg] = useState("");
 
   const update=(i,k,v)=>{
+    if (readOnly) return;
     const next=schools.map((r,j)=>j===i?{...r,[k]:v}:r);
     setSchools(next);
     try{ localStorage.setItem(SCHOOL_SK,JSON.stringify(next)); }catch{}
   };
   const handleSave=()=>{
+    if (readOnly) return;
     try{
       localStorage.setItem(SCHOOL_SK,JSON.stringify(schools));
       setSavedMsg("Saved ✓"); setTimeout(()=>setSavedMsg(""),2500);
@@ -1139,25 +1138,22 @@ function SchoolResearchCard({ planCols, user }) {
       <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between",
         flexWrap:"wrap", gap:12, marginBottom:4 }}>
         <SectionHead title="School Research"
-          sub="Choose 3 schools and look for programmes that match your interests (page 14)" />
+          sub="Choose 3 schools and look for programmes that match your interests" />
         <div style={{ display:"flex", gap:8, flexWrap:"wrap" }} className="no-print">
           {savedMsg && (
             <span style={{ fontSize:12, color:P.green, fontWeight:600, alignSelf:"center" }}>
               {savedMsg}
             </span>
           )}
-          <Btn variant="outline" onClick={handleSave}
-            extraStyle={{ padding:"8px 16px", fontSize:12 }}>💾 Save</Btn>
-          <Btn variant="outline" onClick={handleDownload}
-            extraStyle={{ padding:"8px 16px", fontSize:12 }}>⬇ Download</Btn>
-          <Btn variant="outline" onClick={()=>window.print()}
-            extraStyle={{ padding:"8px 16px", fontSize:12 }}>🖨️ Print / PDF</Btn>
+          {!readOnly && <Btn variant="outline" onClick={handleSave} extraStyle={{ padding:"8px 16px", fontSize:12 }}>💾 Save</Btn>}
+          <Btn variant="outline" onClick={handleDownload} extraStyle={{ padding:"8px 16px", fontSize:12 }}>⬇ Download</Btn>
+          <Btn variant="outline" onClick={()=>window.print()} extraStyle={{ padding:"8px 16px", fontSize:12 }}>🖨️ Print / PDF</Btn>
         </div>
       </div>
       <p style={{ fontSize:13, color:P.muted, marginBottom:18, lineHeight:1.6 }}>
         If no programme specifically matches your interest (e.g. physical therapy), look for your broader
         interest area (e.g. Health and Science).{" "}
-        <strong style={{ color:P.green }}>● Auto-saved in this browser.</strong>
+        {!readOnly && <strong style={{ color:P.green }}>● Auto-saved in this browser.</strong>}
       </p>
       <div style={{ marginBottom:16, padding:"12px 16px", background:`${P.gold}08`,
         border:`1px solid ${P.gold}30`, borderRadius:10 }}>
@@ -1186,7 +1182,8 @@ function SchoolResearchCard({ planCols, user }) {
               ["Source of Information","source","e.g. College website"]].map(([lbl,k,ph])=>(
               <div key={k}>
                 <div style={{ ...fs.label, fontSize:10, marginBottom:5 }}>{lbl} {i+1}</div>
-                <input value={row[k]} placeholder={ph} style={INP}
+                <input value={row[k]} placeholder={readOnly ? "" : ph} style={{ ...INP, background: readOnly ? "#f4f4f4" : P.white }}
+                  disabled={readOnly}
                   onFocus={e=>e.target.style.borderColor=P.gold}
                   onBlur={e=>e.target.style.borderColor=P.border}
                   onChange={e=>update(i,k,e.target.value)} />
@@ -1209,8 +1206,7 @@ function GatherInfoCard() {
   ];
   return (
     <Card extraStyle={{ marginBottom:24 }}>
-      <SectionHead title="How to Gather Information"
-        sub="Five methods described in the manual (pages 13–14)" accent />
+      <SectionHead title="How to Gather Information" sub="Five methods described in the manual" accent />
       <div style={{ display:"grid", gridTemplateColumns:"repeat(2,1fr)", gap:12 }}>
         {methods.map(m=>(
           <div key={m.title} style={{ padding:"14px 16px", background:P.off,
@@ -1229,43 +1225,33 @@ function GatherInfoCard() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  PRINT REPORT
-//
-//  THE FIX: This component renders via React's createPortal() into document.body.
-//  That means #print-root is appended as a DIRECT CHILD of <body> — a SIBLING of
-//  #app-root, not a descendant.
-//
-//  DOM structure during print:
-//    <body>
-//      <div id="app-root">   ← display:none via @media print
-//      <div id="print-root"> ← display:block via @media print  ✓ NOT a child of app-root
-//
-//  CSS display:none does NOT cascade to siblings — only to descendants. So hiding
-//  #app-root has zero effect on #print-root, and the full report prints correctly.
-//
-//  CONTENT: All three sections of the assessment:
-//    1. Cover page — letterhead, candidate, Holland Code, domain score bars
-//    2. Section A — YOUR INTERESTS column scores grid (A–N)
-//    3. Section B — Domain scores table (RIASEC) + normalised bar chart
-//    4. Section C — All 14 interest profiles (description, majors, occupations, activities)
-//    5. Section D — Career planning notes (from localStorage), school research table
-//    6. Disclaimer
+//  Rendered via createPortal directly to document.body, keeping it a SIBLING of 
+//  #app-root to avoid cascaded display:none during @media print rendering.
 // ─────────────────────────────────────────────────────────────────────────────
-function PrintReport({ user, col, dom, t3, hCode, learn }) {
+function PrintReport({ user, col, dom, t3, hCode, learn, readOnly, isAdmin }) {
   const ALL_COLS = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N"];
   const date = new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"long",year:"numeric"});
 
-  // Read school data from localStorage
-  let schools = [{school:"",programme:"",source:""},{school:"",programme:"",source:""},{school:"",programme:"",source:""}];
-  try{
-    const s=JSON.parse(localStorage.getItem(SCHOOL_SK));
-    if(s&&s.length===3) schools=s;
-  }catch{}
+  const SCHOOL_SK = "sie_schools_v1";
 
-  // Read planning notes from localStorage
+  // Read school data from localStorage (only if NOT in readOnly admin mode)
+  let schools = [{school:"",programme:"",source:""},{school:"",programme:"",source:""},{school:"",programme:"",source:""}];
+  if (!readOnly) {
+    try{
+      const s=JSON.parse(localStorage.getItem(SCHOOL_SK));
+      if(s&&s.length===3) schools=s;
+    }catch{}
+  }
+
+  // Read planning notes from localStorage (only if NOT in readOnly admin mode)
   const planNotes = {};
   ALL_COLS.forEach(c=>{
-    try{ planNotes[c]=JSON.parse(localStorage.getItem(`sie_plan_${c}`))||{activities:"",majors:"",occupations:""}; }
-    catch{ planNotes[c]={activities:"",majors:"",occupations:""}; }
+    if (!readOnly) {
+      try{ planNotes[c]=JSON.parse(localStorage.getItem(`sie_plan_${c}`))||{activities:"",majors:"",occupations:""}; }
+      catch{ planNotes[c]={activities:"",majors:"",occupations:""}; }
+    } else {
+      planNotes[c]={activities:"",majors:"",occupations:""}; 
+    }
   });
 
   const yesCols   = Object.entries(learn||{}).filter(([,v])=>v==="yes").map(([c])=>c);
@@ -1537,115 +1523,117 @@ function PrintReport({ user, col, dom, t3, hCode, learn }) {
       </div>
 
       {/* ══ PAGE 4: SECTION C — CAREER CHOICES & NEXT STEPS ═══════════════ */}
-      <div style={S.pb}>
-        <div style={S.h2}>SECTION C — CAREER CHOICES &amp; NEXT STEPS</div>
+      {isAdmin && (
+        <div style={S.pb}>
+          <div style={S.h2}>SECTION C — CAREER CHOICES &amp; NEXT STEPS</div>
 
-        {/* Interest areas flagged YES/MAYBE */}
-        {(yesCols.length > 0 || maybeCols.length > 0) && (
-          <div style={{ ...S.avoid, marginBottom:12, padding:"8px 10px",
-            background:"#F4EFE6", border:"1px solid #D8D0C0", borderRadius:4 }}>
-            <div style={{ ...S.h3 }}>Areas You Flagged for Further Exploration</div>
-            {yesCols.length>0 && (
-              <div style={{ fontSize:10, marginBottom:4 }}>
-                <strong style={{ color:"#1B7050" }}>YES — definitely explore:</strong>{" "}
-                {yesCols.map(c=>`Col ${c} (${COLS[c].name})`).join(", ")}
-              </div>
-            )}
-            {maybeCols.length>0 && (
-              <div style={{ fontSize:10 }}>
-                <strong style={{ color:"#A07830" }}>MAYBE — consider exploring:</strong>{" "}
-                {maybeCols.map(c=>`Col ${c} (${COLS[c].name})`).join(", ")}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Planning notes for top 3 domains */}
-        <div style={{ ...S.h3, marginBottom:6 }}>Planning Worksheets — Top 3 Interest Areas</div>
-        {t3.map((d,i)=>{
-          const topCol=DOMAINS[d].cols.reduce(
-            (b,c)=>(col[c]||0)>(col[b]||0)?c:b, DOMAINS[d].cols[0]
-          );
-          const notes=planNotes[topCol]||{activities:"",majors:"",occupations:""};
-          const color=TC[d];
-          return (
-            <div key={d} style={{ ...S.avoid, marginBottom:8, padding:"8px 10px",
-              border:`1px solid ${color}44`, borderLeft:`3px solid ${color}`,
-              borderRadius:3 }}>
-              <div style={{ ...S.h3, color, marginBottom:4 }}>
-                #{i+1} {d} — Column {topCol}: {COLS[topCol].name} (Score: {col[topCol]||0}/10)
-              </div>
-              <table style={{ ...S.tbl, marginBottom:0 }}>
-                <tbody>
-                  {[
-                    ["Activities I want to try", notes.activities],
-                    ["College major / technical programme to research", notes.majors],
-                    ["Occupation(s) to explore", notes.occupations],
-                  ].map(([lbl,val])=>(
-                    <tr key={lbl}>
-                      <td style={{ ...S.TD, width:"40%", fontWeight:"bold",
-                        background:"#f5f1eb", fontSize:9 }}>{lbl}</td>
-                      <td style={{ ...S.TD, fontSize:10,
-                        color:val?P.text:"#aaa", fontStyle:val?"normal":"italic" }}>
-                        {val||"(not filled in)"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {/* Interest areas flagged YES/MAYBE */}
+          {(yesCols.length > 0 || maybeCols.length > 0) && (
+            <div style={{ ...S.avoid, marginBottom:12, padding:"8px 10px",
+              background:"#F4EFE6", border:"1px solid #D8D0C0", borderRadius:4 }}>
+              <div style={{ ...S.h3 }}>Areas You Flagged for Further Exploration</div>
+              {yesCols.length>0 && (
+                <div style={{ fontSize:10, marginBottom:4 }}>
+                  <strong style={{ color:"#1B7050" }}>YES — definitely explore:</strong>{" "}
+                  {yesCols.map(c=>`Col ${c} (${COLS[c].name})`).join(", ")}
+                </div>
+              )}
+              {maybeCols.length>0 && (
+                <div style={{ fontSize:10 }}>
+                  <strong style={{ color:"#A07830" }}>MAYBE — consider exploring:</strong>{" "}
+                  {maybeCols.map(c=>`Col ${c} (${COLS[c].name})`).join(", ")}
+                </div>
+              )}
             </div>
-          );
-        })}
+          )}
 
-        {/* School research table */}
-        <div style={{ ...S.avoid, marginTop:12 }}>
-          <div style={S.h2}>School Research (page 14 of the manual)</div>
-          <div style={{ ...S.subtle, marginBottom:6 }}>
-            If no programme specifically matches your interest (e.g. physical therapy), look for
-            the broader interest area (e.g. Health and Science).
-          </div>
-          <table style={S.tbl}>
-            <thead>
-              <tr>
-                {["School / Institution","Programme Offered","Source of Information"].map(h=>(
-                  <th key={h} style={S.TH}>{h}</th>
+          {/* Planning notes for top 3 domains */}
+          <div style={{ ...S.h3, marginBottom:6 }}>Planning Worksheets — Top 3 Interest Areas</div>
+          {t3.map((d,i)=>{
+            const topCol=DOMAINS[d].cols.reduce(
+              (b,c)=>(col[c]||0)>(col[b]||0)?c:b, DOMAINS[d].cols[0]
+            );
+            const notes=planNotes[topCol]||{activities:"",majors:"",occupations:""};
+            const color=TC[d];
+            return (
+              <div key={d} style={{ ...S.avoid, marginBottom:8, padding:"8px 10px",
+                border:`1px solid ${color}44`, borderLeft:`3px solid ${color}`,
+                borderRadius:3 }}>
+                <div style={{ ...S.h3, color, marginBottom:4 }}>
+                  #{i+1} {d} — Column {topCol}: {COLS[topCol].name} (Score: {col[topCol]||0}/10)
+                </div>
+                <table style={{ ...S.tbl, marginBottom:0 }}>
+                  <tbody>
+                    {[
+                      ["Activities I want to try", notes.activities],
+                      ["College major / technical programme to research", notes.majors],
+                      ["Occupation(s) to explore", notes.occupations],
+                    ].map(([lbl,val])=>(
+                      <tr key={lbl}>
+                        <td style={{ ...S.TD, width:"40%", fontWeight:"bold",
+                          background:"#f5f1eb", fontSize:9 }}>{lbl}</td>
+                        <td style={{ ...S.TD, fontSize:10,
+                          color:val?P.text:"#aaa", fontStyle:val?"normal":"italic" }}>
+                          {val||"(not filled in)"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
+
+          {/* School research table */}
+          <div style={{ ...S.avoid, marginTop:12 }}>
+            <div style={S.h2}>School Research</div>
+            <div style={{ ...S.subtle, marginBottom:6 }}>
+              If no programme specifically matches your interest (e.g. physical therapy), look for
+              the broader interest area (e.g. Health and Science).
+            </div>
+            <table style={S.tbl}>
+              <thead>
+                <tr>
+                  {["School / Institution","Programme Offered","Source of Information"].map(h=>(
+                    <th key={h} style={S.TH}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {schools.map((r,i)=>(
+                  <tr key={i} style={{ background:i%2===0?"#F4EFE6":"#fff" }}>
+                    <td style={S.TD}>{r.school    || "—"}</td>
+                    <td style={S.TD}>{r.programme || "—"}</td>
+                    <td style={S.TD}>{r.source    || "—"}</td>
+                  </tr>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {schools.map((r,i)=>(
-                <tr key={i} style={{ background:i%2===0?"#F4EFE6":"#fff" }}>
-                  <td style={S.TD}>{r.school    || "—"}</td>
-                  <td style={S.TD}>{r.programme || "—"}</td>
-                  <td style={S.TD}>{r.source    || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </tbody>
+            </table>
+          </div>
 
-        {/* Next steps methods */}
-        <div style={{ ...S.avoid, marginTop:12 }}>
-          <div style={S.h3}>How to Gather Information (pages 13–14)</div>
-          <table style={S.tbl}>
-            <tbody>
-              {[
-                ["Classes","Schools and community education programmes publish catalogues listing their courses."],
-                ["Volunteer / Extracurricular Activities","Schools, community centres, and libraries post lists of activities. Hospitals and churches are also good resources."],
-                ["Informational Interviews","Talk to people about their careers. Neighbours, teachers, and relatives are good candidates."],
-                ["Job Shadowing","Follow and observe someone performing their daily tasks to learn about a job first-hand."],
-                ["Internships","Learn about occupations through actual work experience. Ask your instructor about available internships."],
-              ].map(([t,d])=>(
-                <tr key={t} style={{ borderBottom:"1px solid #E2D9CC" }}>
-                  <td style={{ ...S.TD, fontWeight:"bold", width:"22%",
-                    background:"#f5f1eb", fontSize:9 }}>{t}</td>
-                  <td style={{ ...S.TD, fontSize:9 }}>{d}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {/* Next steps methods */}
+          <div style={{ ...S.avoid, marginTop:12 }}>
+            <div style={S.h3}>How to Gather Information</div>
+            <table style={S.tbl}>
+              <tbody>
+                {[
+                  ["Classes","Schools and community education programmes publish catalogues listing their courses."],
+                  ["Volunteer / Extracurricular Activities","Schools, community centres, and libraries post lists of activities. Hospitals and churches are also good resources."],
+                  ["Informational Interviews","Talk to people about their careers. Neighbours, teachers, and relatives are good candidates."],
+                  ["Job Shadowing","Follow and observe someone performing their daily tasks to learn about a job first-hand."],
+                  ["Internships","Learn about occupations through actual work experience. Ask your instructor about available internships."],
+                ].map(([t,d])=>(
+                  <tr key={t} style={{ borderBottom:"1px solid #E2D9CC" }}>
+                    <td style={{ ...S.TD, fontWeight:"bold", width:"22%",
+                      background:"#f5f1eb", fontSize:9 }}>{t}</td>
+                    <td style={{ ...S.TD, fontSize:9 }}>{d}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ── Disclaimer ── */}
       <div style={{ fontSize:9, color:"#7A6E5C", borderTop:"1px solid #D8D0C0",
@@ -1676,8 +1664,9 @@ function AdminLogin({ onLogin, onBack }) {
   };
 
   return (
-    <div style={{ minHeight:"100vh", background:P.cream,
+    <div id="app-root" style={{ minHeight:"100vh", background:P.cream,
       display:"flex", alignItems:"center", justifyContent:"center" }}>
+      <style>{GSTYLE}</style>
       <div style={{ background:P.paper, border:`1px solid ${P.border}`, borderRadius:16,
         padding:40, width:360, boxShadow:"0 8px 40px rgba(29,53,87,.14)" }}>
         <div style={{ textAlign:"center", marginBottom:28 }}>
@@ -1809,7 +1798,8 @@ function AdminDashboard({ onLogout }) {
   };
 
   return (
-    <div style={{ minHeight:"100vh", background:P.cream }}>
+    <div id="app-root" style={{ minHeight:"100vh", background:P.cream }}>
+      <style>{GSTYLE}</style>
       {/* Header */}
       <div style={{ background:`linear-gradient(135deg,${P.navy},#1a3a6b)`,
         padding:"14px 28px", display:"flex", alignItems:"center", gap:16 }}>
@@ -1969,61 +1959,36 @@ function AdminDashboard({ onLogout }) {
         )}
       </div>
 
-      {/* Detail modal */}
+      {/* FULL SCREEN ADMIN DETAIL OVERLAY */}
       {selected && (
-        <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.52)",
-          display:"flex", alignItems:"center", justifyContent:"center",
-          zIndex:999, backdropFilter:"blur(4px)", padding:20 }}
-          onClick={()=>setSelected(null)}>
-          <div style={{ background:P.paper, borderRadius:16, padding:32,
-            maxWidth:680, width:"100%", maxHeight:"85vh", overflowY:"auto",
-            boxShadow:"0 20px 60px rgba(0,0,0,.3)" }}
-            onClick={e=>e.stopPropagation()}>
-            <div style={{ display:"flex", justifyContent:"space-between",
-              alignItems:"center", marginBottom:20 }}>
-              <div>
-                <div style={{ ...fs.heading, fontSize:24, fontWeight:700 }}>{selected.Name}</div>
-                <div style={{ fontSize:13, color:P.muted }}>
-                  Age {selected.Age} · {selected.Gender} ·{" "}
-                  {(selected.Timestamp||"").toString().slice(0,16)}
-                </div>
-              </div>
-              <div style={{ textAlign:"center", marginRight:12 }}>
-                <div style={{ ...fs.heading, fontSize:28, fontWeight:800,
-                  color:P.gold, letterSpacing:4 }}>{selected.HollandCode}</div>
-                <div style={{ fontSize:11, color:P.muted }}>Holland Code</div>
-              </div>
-              <button onClick={()=>setSelected(null)}
-                style={{ background:"none", border:"none", fontSize:24,
-                  cursor:"pointer", color:P.muted, lineHeight:1 }}>✕</button>
+        <div style={{ position:"fixed", inset:0, background:P.cream, zIndex:9999, overflowY:"auto" }}>
+          
+          {/* Admin Back/Header Bar */}
+          <div style={{ background:P.paper, padding:"12px 24px", borderBottom:`1px solid ${P.border}`, display:"flex", justifyContent:"space-between", alignItems:"center", position:"sticky", top:0, zIndex:100 }}>
+            <div style={{ fontWeight:700, color:P.navy, fontSize: 18 }}>
+              Admin View: {selected.Name}
             </div>
-            {/* Domain tiles */}
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)",
-              gap:10, marginBottom:20 }}>
-              {DOM_KEYS.map(d=>(
-                <div key={d} style={{ padding:"10px 12px", background:`${TC[d]}10`,
-                  border:`1px solid ${TC[d]}40`, borderRadius:10 }}>
-                  <div style={{ fontSize:11, fontWeight:700, color:TC[d], marginBottom:2 }}>{d}</div>
-                  <div style={{ fontSize:20, fontWeight:800, color:TC[d],
-                    fontFamily:"'Playfair Display',serif" }}>{selected[d]||0}</div>
-                  <div style={{ fontSize:10, color:P.muted }}>/ {DOMAINS[d].max}</div>
-                </div>
-              ))}
-            </div>
-            {/* Column scores */}
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:6 }}>
-              {ALL_COL_KEYS.map(c=>(
-                <div key={c} style={{ padding:"8px 6px", textAlign:"center",
-                  background:`${TC[COLS[c].theme]}10`,
-                  border:`1px solid ${TC[COLS[c].theme]}30`, borderRadius:8 }}>
-                  <div style={{ fontSize:11, fontWeight:800, color:TC[COLS[c].theme] }}>{c}</div>
-                  <div style={{ fontSize:16, fontWeight:800, color:TC[COLS[c].theme] }}>
-                    {selected[c]||0}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <Btn variant="outline" onClick={()=>setSelected(null)}>
+              ← Back to Dashboard
+            </Btn>
           </div>
+
+          {/* Render the full interactive Results layout specifically for Admin */}
+          <Results
+            user={{ name: selected.Name, age: selected.Age, gender: selected.Gender }}
+            col={{ 
+              A:Number(selected.A||0), B:Number(selected.B||0), C:Number(selected.C||0), D:Number(selected.D||0), 
+              E:Number(selected.E||0), F:Number(selected.F||0), G:Number(selected.G||0), H:Number(selected.H||0), 
+              I:Number(selected.I||0), J:Number(selected.J||0), K:Number(selected.K||0), L:Number(selected.L||0), 
+              M:Number(selected.M||0), N:Number(selected.N||0) 
+            }}
+            dom={{ 
+              Investigative:Number(selected.Investigative||0), Artistic:Number(selected.Artistic||0), 
+              Social:Number(selected.Social||0), Enterprising:Number(selected.Enterprising||0), 
+              Conventional:Number(selected.Conventional||0), Realistic:Number(selected.Realistic||0) 
+            }}
+            isAdmin={true}
+          />
         </div>
       )}
     </div>
@@ -2181,7 +2146,7 @@ export default function App() {
       )}
 
       {step===5 && scores && (
-        <Results user={user} col={scores.col} dom={scores.dom} />
+        <Results user={user} col={scores.col} dom={scores.dom} isAdmin={false} />
       )}
 
       {submitting && (
